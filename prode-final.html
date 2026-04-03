@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prode del Mundial</title>
+
+<!-- ============================================================
+  CONFIGURACIÓN — completá estos datos antes de subir el archivo
+  
+  1. Entrá a https://firebase.google.com → "Ir a la consola"
+  2. Creá un proyecto nuevo (nombre: prode-mundial)
+  3. En el panel, hacé clic en "Realtime Database" → "Crear base de datos"
+  4. Elegí la región más cercana → iniciá en "modo de prueba"
+  5. Copiá la URL que aparece (termina en .firebaseio.com o .firebasedatabase.app)
+  6. Pegala en FIREBASE_URL abajo
+  7. Guardá el archivo y subilo a https://netlify.com/drop
+============================================================ -->
+<script>
+  const FIREBASE_URL = "https://prode-mundial-1baca-default-rtdb.firebaseio.com"; // ← reemplazá esto
+  const ADMIN_PIN = "1234"; // ← cambiá el PIN de administrador
+</script>
+
+<style>
+  :root {
+    --green: #1a9e5f;
+    --green-dark: #0f6e3f;
+    --green-light: #e1f5ee;
+    --gold: #f5a623;
+    --bg: #f5f5f3;
+    --surface: #ffffff;
+    --border: rgba(0,0,0,0.1);
+    --border-mid: rgba(0,0,0,0.18);
+    --text: #1a1a1a;
+    --text-muted: #666;
+    --text-faint: #999;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .app { max-width: 680px; margin: 0 auto; padding: 16px; }
+
+  /* Header */
+  .hdr { background: #0a3d1f; padding: 16px 18px; border-radius: var(--radius); margin-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+  .hdr-icon { font-size: 28px; }
+  .hdr h1 { color: #fff; font-size: 18px; font-weight: 600; }
+  .hdr p { color: rgba(255,255,255,0.65); font-size: 12px; margin-top: 2px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 2px; background: var(--surface); border-radius: var(--radius); padding: 4px; margin-bottom: 16px; border: 0.5px solid var(--border); overflow-x: auto; }
+  .tab { flex: 1; padding: 8px 10px; font-size: 13px; border: none; background: none; color: var(--text-muted); cursor: pointer; border-radius: var(--radius-sm); font-family: inherit; white-space: nowrap; transition: all .15s; }
+  .tab.on { background: var(--green); color: #fff; font-weight: 500; }
+
+  /* Cards */
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+  .panel { display: none; } .panel.on { display: block; }
+  .sec { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; margin-top: 14px; }
+  .sec:first-child { margin-top: 0; }
+  .notice { background: var(--green-light); border-left: 3px solid var(--green); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 10px 12px; font-size: 13px; color: #0f5c3a; margin-bottom: 14px; }
+
+  /* Buttons */
+  .btn { padding: 9px 18px; border-radius: var(--radius-sm); font-size: 13px; font-family: inherit; cursor: pointer; border: 1px solid var(--border-mid); background: var(--surface); color: var(--text); transition: all .15s; font-weight: 500; }
+  .btn:hover { background: #f0f0f0; }
+  .btn.g { background: var(--green); color: #fff; border-color: transparent; }
+  .btn.g:hover { background: var(--green-dark); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn.danger { color: #c0392b; border-color: #f5c6c6; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Inputs */
+  input[type=text], input[type=number], input[type=password], select {
+    padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: var(--radius-sm);
+    font-size: 14px; font-family: inherit; background: #fafafa; color: var(--text); width: 100%;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--green); background: #fff; }
+  .si { width: 34px !important; height: 34px; text-align: center; font-size: 15px; font-weight: 600; padding: 0; }
+
+  /* Match row */
+  .match-r { display: flex; align-items: center; gap: 6px; padding: 7px 0; border-bottom: 0.5px solid var(--border); }
+  .match-r:last-child { border-bottom: none; }
+  .tm { flex: 1; font-size: 13px; display: flex; align-items: center; gap: 5px; }
+  .tm.rt { flex-direction: row-reverse; text-align: right; }
+  .fl { font-size: 16px; flex-shrink: 0; }
+
+  /* Leaderboard */
+  .lb-wrap { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .lb-row { display: grid; grid-template-columns: 30px 1fr 50px 44px 44px; padding: 9px 12px; border-bottom: 0.5px solid var(--border); font-size: 13px; align-items: center; }
+  .lb-row:last-child { border-bottom: none; }
+  .lb-row.me { background: #f0faf5; }
+  .lb-row.head { background: #f5f5f3; font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+  .lb-row.clickable { cursor: pointer; } .lb-row.clickable:hover { background: #f9f9f7; }
+  .pts-g { color: var(--green); font-weight: 700; text-align: center; }
+  .tc { text-align: center; color: var(--text-muted); }
+
+  /* Badges */
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .b-ex { background: #e1f5ee; color: #085041; }
+  .b-res { background: #faeeda; color: #633806; }
+  .b-gl { background: #e6f1fb; color: #0c447c; }
+  .badges-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+
+  /* Progress */
+  .prog-bar { height: 4px; border-radius: 2px; background: #e0e0e0; flex: 1; overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 2px; background: var(--green); transition: width .3s; }
+
+  /* Player card */
+  .player-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; }
+  .av { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #fff; flex-shrink: 0; }
+
+  /* Link box */
+  .link-box { display: flex; align-items: center; gap: 6px; background: #f5f5f3; border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-top: 8px; }
+  .link-txt { flex: 1; font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; }
+
+  /* Grid */
+  .grp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-bottom: 14px; }
+
+  /* Sync bar */
+  .sync-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 7px 10px; margin-bottom: 12px; }
+  .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+  .sync-dot.off { background: #e24b4a; }
+
+  /* Round card (phase 2) */
+  .round-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; }
+  .round-hdr { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: #f5f5f3; border-bottom: 0.5px solid var(--border); }
+  .round-title { font-weight: 600; font-size: 14px; flex: 1; }
+  .round-body { padding: 10px 14px; }
+  .phase-badge { padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .pb-locked { background: #efefef; color: #999; }
+  .pb-open { background: var(--green-light); color: #085041; }
+
+  /* Toggle */
+  .toggle { position: relative; width: 38px; height: 22px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-sl { position: absolute; inset: 0; background: #ccc; border-radius: 11px; cursor: pointer; transition: .2s; }
+  .toggle-sl:before { content: ''; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .toggle input:checked + .toggle-sl { background: var(--green); }
+  .toggle input:checked + .toggle-sl:before { transform: translateX(16px); }
+
+  /* Misc */
+  .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text-muted); font-size: 14px; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #ddd; border-top-color: var(--green); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 5px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .back-btn { background: none; border: none; font-family: inherit; font-size: 13px; color: var(--text-muted); cursor: pointer; padding: 0; margin-bottom: 12px; display: flex; align-items: center; gap: 4px; }
+  .back-btn:hover { color: var(--text); }
+  .pts-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .pts-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 10px; display: flex; align-items: center; gap: 8px; }
+  .pts-num { font-size: 20px; font-weight: 700; min-width: 24px; text-align: center; }
+
+  /* PIN screen */
+  #pin-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .pin-box { background: #fff; border-radius: var(--radius); padding: 28px; width: 280px; text-align: center; }
+  .pin-box h2 { font-size: 16px; margin-bottom: 4px; }
+  .pin-box p { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; }
+
+  /* Config screen */
+  #config-screen { text-align: center; padding: 3rem 1rem; }
+  #config-screen h2 { font-size: 18px; margin-bottom: 8px; }
+  #config-screen p { font-size: 14px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.6; }
+  .steps { text-align: left; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .steps li { font-size: 13px; color: var(--text-muted); margin-bottom: 8px; padding-left: 4px; line-height: 1.5; }
+  .steps li:last-child { margin-bottom: 0; }
+  code { background: #f0f0f0; padding: 1px 5px; border-radius: 3px; font-size: 12px; font-family: monospace; }
+
+  @media (max-width: 480px) {
+    .app { padding: 10px; }
+    .lb-row { grid-template-columns: 26px 1fr 44px 36px 36px; padding: 8px; font-size: 12px; }
+    .pts-legend { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- CONFIG SCREEN (si no hay Firebase URL) -->
+<div id="config-screen" style="display:none">
+  <div style="font-size:48px;margin-bottom:12px">⚙️</div>
+  <h2>Configuración necesaria</h2>
+  <p>Para usar el prode, necesitás conectarlo a una base de datos Firebase gratuita.</p>
+  <div class="steps">
+    <ol style="padding-left:18px">
+      <li>Entrá a <strong>firebase.google.com</strong> con tu cuenta de Google</li>
+      <li>Hacé clic en "Ir a la consola" → "Agregar proyecto"</li>
+      <li>Nombre: <code>prode-mundial</code> → desactivá Analytics → Crear</li>
+      <li>En el menú lateral: <strong>Realtime Database</strong> → Crear base de datos</li>
+      <li>Elegí la región → iniciá en <strong>modo de prueba</strong></li>
+      <li>Copiá la URL (ej: <code>https://prode-mundial-xxxxx.firebaseio.com</code>)</li>
+      <li>Abrí este archivo HTML, reemplazá <code>https://prode-mundial-1baca-default-rtdb.firebaseio.com</code> con tu URL</li>
+      <li>Cambiá <code>ADMIN_PIN</code> por el PIN que quieras usar</li>
+      <li>Subí el archivo a <strong>netlify.com/drop</strong> (arrastrarlo y listo)</li>
+    </ol>
+  </div>
+  <p style="font-size:12px;color:var(--text-muted)">Todo esto es gratuito y no requiere tarjeta de crédito.</p>
+</div>
+
+<!-- PIN SCREEN -->
+<div id="pin-screen" style="display:none">
+  <div class="pin-box">
+    <div style="font-size:32px;margin-bottom:10px">🔐</div>
+    <h2>Panel de administrador</h2>
+    <p>Ingresá el PIN para acceder</p>
+    <input type="password" id="pin-input" placeholder="PIN" style="text-align:center;font-size:18px;letter-spacing:4px;margin-bottom:10px" onkeydown="if(event.key==='Enter')checkPin()">
+    <p id="pin-error" style="color:#e24b4a;font-size:12px;margin-bottom:8px;display:none">PIN incorrecto</p>
+    <div style="display:flex;gap:8px;justify-content:center">
+      <button class="btn" onclick="closePinScreen()">Cancelar</button>
+      <button class="btn g" onclick="checkPin()">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="main-app" style="display:none">
+
+  <div class="hdr">
+    <div class="hdr-icon">🏆</div>
+    <div style="flex:1">
+      <h1 id="hdr-title">Prode del Mundial</h1>
+      <p id="hdr-sub">Cargando...</p>
+    </div>
+    <button class="btn sm" id="admin-toggle" onclick="toggleAdmin()" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);font-size:12px">Admin</button>
+  </div>
+
+  <!-- ADMIN VIEW -->
+  <div id="admin-app" style="display:none">
+    <div class="sync-bar"><div class="sync-dot" id="a-sd"></div><span id="a-sl">Conectado</span><button class="btn sm" style="margin-left:auto" onclick="syncAll()">↻ Actualizar</button></div>
+    <div class="tabs">
+      <button class="tab on" onclick="sw('a','jugadores')">Jugadores</button>
+      <button class="tab" onclick="sw('a','resultados')">1ra fase</button>
+      <button class="tab" onclick="sw('a','fase2')">2da fase</button>
+      <button class="tab" onclick="sw('a','tabla')">Tabla</button>
+    </div>
+    <div id="a-p-jugadores" class="panel on">
+      <p class="sec">Jugadores del prode</p>
+      <div class="notice">Compartí el link de cada jugador. Pueden entrar desde cualquier celular o computadora sin necesidad de crear ninguna cuenta.</div>
+      <div id="players-list"></div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input type="text" id="new-name" placeholder="Nombre del jugador" style="max-width:220px" onkeydown="if(event.key==='Enter')addPlayer()">
+        <button class="btn g" id="add-btn" onclick="addPlayer()">+ Agregar</button>
+      </div>
+    </div>
+    <div id="a-p-resultados" class="panel">
+      <p class="sec">Resultados — fase de grupos</p>
+      <div id="res-groups"></div>
+      <div style="text-align:right;margin-top:8px"><button class="btn g" onclick="saveResults()">Guardar resultados</button></div>
+    </div>
+    <div id="a-p-fase2" class="panel">
+      <p class="sec">Segunda fase — configuración</p>
+      <div class="notice">Habilitá cada ronda cuando corresponda, elegí los equipos y cargá los resultados. Los jugadores verán sus pronósticos de 2da fase automáticamente.</div>
+      <div id="admin-phase2"></div>
+      <div style="text-align:right;margin-top:8px"><button class="btn g" onclick="savePhase2Setup()">Guardar segunda fase</button></div>
+    </div>
+    <div id="a-p-tabla" class="panel">
+      <div class="pts-legend">
+        <div class="pts-card"><div class="pts-num" style="color:var(--green)">3</div><div><div style="font-size:12px;font-weight:600">Exacto</div><div style="font-size:11px;color:var(--text-muted)">Marcador exacto</div></div></div>
+        <div class="pts-card"><div class="pts-num" style="color:#ba7517">2</div><div><div style="font-size:12px;font-weight:600">Resultado</div><div style="font-size:11px;color:var(--text-muted)">Ganador o empate</div></div></div>
+        <div class="pts-card"><div class="pts-num" style="color:#185fa5">1</div><div><div style="font-size:12px;font-weight:600">Goles</div><div style="font-size:11px;color:var(--text-muted)">Por equipo (sin exacto)</div></div></div>
+      </div>
+      <div class="lb-wrap">
+        <div class="lb-row head"><div>#</div><div>Jugador</div><div style="text-align:center">Pts</div><div style="text-align:center">Exacto</div><div style="text-align:center">Res.</div></div>
+        <div id="a-lb-body"></div>
+      </div>
+      <p style="font-size:11px;color:var(--text-muted);margin-top:6px;text-align:right" id="a-last-update"></p>
+    </div>
+  </div>
+
+  <!-- PLAYER VIEW -->
+  <div id="player-app" style="display:none">
+    <div class="sync-bar"><div class="sync-dot" id="p-sd"></div><span id="p-sl">Conectado</span><button class="btn sm" style="margin-left:auto" onclick="pvSync()">↻ Actualizar</button></div>
+    <div class="tabs" id="player-tabs">
+      <button class="tab on" onclick="sw('p','mis')">Mis pronósticos</button>
+      <button class="tab" id="tab-fase2" style="display:none" onclick="sw('p','fase2')">2da fase</button>
+      <button class="tab" onclick="sw('p','tabla')">Tabla</button>
+      <button class="tab" onclick="sw('p','todos')">Ver todos</button>
+    </div>
+    <div id="p-p-mis" class="panel on">
+      <div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:14px">
+        <div class="av" id="pv-av">?</div>
+        <div><div style="font-weight:600" id="pv-name"></div><div style="font-size:12px;color:var(--text-muted)" id="pv-progress"></div></div>
+      </div>
+      <div id="pv-groups"></div>
+      <div style="text-align:right;margin-top:8px"><button class="btn g" id="pv-save-btn" onclick="savePreds()">Guardar pronósticos</button></div>
+    </div>
+    <div id="p-p-fase2" class="panel">
+      <div id="pv-phase2"></div>
+      <div style="text-align:right;margin-top:8px"><button class="btn g" id="pv-save-btn2" onclick="savePhase2Preds()">Guardar</button></div>
+    </div>
+    <div id="p-p-tabla" class="panel">
+      <div class="pts-legend">
+        <div class="pts-card"><div class="pts-num" style="color:var(--green)">3</div><div><div style="font-size:12px;font-weight:600">Exacto</div></div></div>
+        <div class="pts-card"><div class="pts-num" style="color:#ba7517">2</div><div><div style="font-size:12px;font-weight:600">Resultado</div></div></div>
+        <div class="pts-card"><div class="pts-num" style="color:#185fa5">1</div><div><div style="font-size:12px;font-weight:600">Goles c/u</div></div></div>
+      </div>
+      <div class="lb-wrap">
+        <div class="lb-row head"><div>#</div><div>Jugador</div><div style="text-align:center">Pts</div><div style="text-align:center">Exacto</div><div style="text-align:center">Res.</div></div>
+        <div id="p-lb-body"></div>
+      </div>
+      <p style="font-size:11px;color:var(--text-muted);margin-top:6px;text-align:right" id="p-last-update"></p>
+    </div>
+    <div id="p-p-todos" class="panel">
+      <div id="todos-list"></div>
+      <div id="todos-detail" style="display:none">
+        <button class="back-btn" onclick="backToTodos()">← Volver a todos</button>
+        <div id="todos-detail-content"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main-app -->
+</div><!-- /app -->
+
+<script>
+// ─── DATOS ───────────────────────────────────────────────────
+const GROUPS = {
+  A:[{id:'A1',hf:'🇦🇷',hn:'Argentina',af:'🇲🇦',an:'Marruecos'},{id:'A2',hf:'🇦🇷',hn:'Argentina',af:'🇮🇹',an:'Italia'},{id:'A3',hf:'🇦🇷',hn:'Argentina',af:'🇵🇪',an:'Perú'},{id:'A4',hf:'🇲🇦',hn:'Marruecos',af:'🇮🇹',an:'Italia'},{id:'A5',hf:'🇲🇦',hn:'Marruecos',af:'🇵🇪',an:'Perú'},{id:'A6',hf:'🇮🇹',hn:'Italia',af:'🇵🇪',an:'Perú'}],
+  B:[{id:'B1',hf:'🇫🇷',hn:'Francia',af:'🇩🇪',an:'Alemania'},{id:'B2',hf:'🇫🇷',hn:'Francia',af:'🇧🇷',an:'Brasil'},{id:'B3',hf:'🇫🇷',hn:'Francia',af:'🇲🇽',an:'México'},{id:'B4',hf:'🇩🇪',hn:'Alemania',af:'🇧🇷',an:'Brasil'},{id:'B5',hf:'🇩🇪',hn:'Alemania',af:'🇲🇽',an:'México'},{id:'B6',hf:'🇧🇷',hn:'Brasil',af:'🇲🇽',an:'México'}],
+  C:[{id:'C1',hf:'🇪🇸',hn:'España',af:'🇯🇵',an:'Japón'},{id:'C2',hf:'🇪🇸',hn:'España',af:'🇵🇹',an:'Portugal'},{id:'C3',hf:'🇪🇸',hn:'España',af:'🇸🇳',an:'Senegal'},{id:'C4',hf:'🇯🇵',hn:'Japón',af:'🇵🇹',an:'Portugal'},{id:'C5',hf:'🇯🇵',hn:'Japón',af:'🇸🇳',an:'Senegal'},{id:'C6',hf:'🇵🇹',hn:'Portugal',af:'🇸🇳',an:'Senegal'}],
+  D:[{id:'D1',hf:'🇳🇱',hn:'P. Bajos',af:'🇨🇴',an:'Colombia'},{id:'D2',hf:'🇳🇱',hn:'P. Bajos',af:'🇭🇷',an:'Croacia'},{id:'D3',hf:'🇳🇱',hn:'P. Bajos',af:'🇬🇭',an:'Ghana'},{id:'D4',hf:'🇨🇴',hn:'Colombia',af:'🇭🇷',an:'Croacia'},{id:'D5',hf:'🇨🇴',hn:'Colombia',af:'🇬🇭',an:'Ghana'},{id:'D6',hf:'🇭🇷',hn:'Croacia',af:'🇬🇭',an:'Ghana'}]
+};
+const ALL_G = Object.values(GROUPS).flat();
+const TEAMS = [
+  {n:'Argentina',f:'🇦🇷'},{n:'Marruecos',f:'🇲🇦'},{n:'Italia',f:'🇮🇹'},{n:'Perú',f:'🇵🇪'},
+  {n:'Francia',f:'🇫🇷'},{n:'Alemania',f:'🇩🇪'},{n:'Brasil',f:'🇧🇷'},{n:'México',f:'🇲🇽'},
+  {n:'España',f:'🇪🇸'},{n:'Japón',f:'🇯🇵'},{n:'Portugal',f:'🇵🇹'},{n:'Senegal',f:'🇸🇳'},
+  {n:'P. Bajos',f:'🇳🇱'},{n:'Colombia',f:'🇨🇴'},{n:'Croacia',f:'🇭🇷'},{n:'Ghana',f:'🇬🇭'}
+];
+const FLAG = Object.fromEntries(TEAMS.map(t=>[t.n,t.f]));
+const P2_ROUNDS = [
+  {id:'qf',name:'Cuartos de final',matches:['QF1','QF2','QF3','QF4']},
+  {id:'sf',name:'Semifinales',matches:['SF1','SF2']},
+  {id:'3p',name:'Tercer puesto',matches:['3P1']},
+  {id:'fn',name:'Final',matches:['F1']}
+];
+const ALL_P2 = P2_ROUNDS.flatMap(r=>r.matches);
+const COLORS = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#e91e63','#00bcd4','#ff5722'];
+
+let S = {players:[],results:{},p2matches:{},p2results:{},p2unlocked:{}};
+let currentPid = null;
+let isAdmin = false;
+let syncInterval = null;
+const DB = () => FIREBASE_URL.replace(/\/$/, '');
+
+// ─── FIREBASE REST API ────────────────────────────────────────
+async function fbGet(path) {
+  try {
+    const r = await fetch(`${DB()}/${path}.json`);
+    if (!r.ok) return null;
+    return await r.json();
+  } catch(e) { return null; }
+}
+async function fbSet(path, val) {
+  try {
+    const r = await fetch(`${DB()}/${path}.json`, {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(val)
+    });
+    return r.ok;
+  } catch(e) { return false; }
+}
+
+function setSS(ok, lbl) {
+  ['a-sd','p-sd'].forEach(id=>{const d=document.getElementById(id);if(d)d.className='sync-dot'+(ok?'':' off')});
+  ['a-sl','p-sl'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=lbl});
+}
+
+async function syncAll() {
+  setSS(true,'Actualizando...');
+  try {
+    const data = await fbGet('');
+    if (data) {
+      if (data.players) S.players = data.players;
+      if (data.results) S.results = data.results;
+      if (data.p2matches) S.p2matches = data.p2matches;
+      if (data.p2results) S.p2results = data.p2results;
+      if (data.p2unlocked) S.p2unlocked = data.p2unlocked;
+    }
+    const now = new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+    setSS(true,'Actualizado a las '+now);
+    ['a-last-update','p-last-update'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='Última actualización: '+now});
+    updatePhase2Tab();
+  } catch(e) { setSS(false,'Sin conexión'); }
+}
+
+// ─── PUNTOS ──────────────────────────────────────────────────
+function calcPts(pred, res) {
+  if (!pred||pred.h===''||pred.a===''||!res||res.h===undefined)
+    return {pts:0,exact:false,correct:false,goalH:false,goalA:false};
+  const ph=+pred.h,pa=+pred.a,rh=+res.h,ra=+res.a;
+  if (ph===rh&&pa===ra) return {pts:3,exact:true,correct:false,goalH:false,goalA:false};
+  const ps=ph>pa?1:ph<pa?-1:0, rs=rh>ra?1:rh<ra?-1:0;
+  if (ps===rs) return {pts:2,exact:false,correct:true,goalH:false,goalA:false};
+  const goalH=ph===rh, goalA=pa===ra;
+  return {pts:(goalH?1:0)+(goalA?1:0),exact:false,correct:false,goalH,goalA};
+}
+
+function badgesHtml(r,hn,an) {
+  if (!r||r.pts===0) return '';
+  if (r.exact) return `<div class="badges-row"><span class="badge b-ex">exacto +3</span></div>`;
+  if (r.correct) return `<div class="badges-row"><span class="badge b-res">resultado +2</span></div>`;
+  const p=[];
+  if (r.goalH) p.push(`<span class="badge b-gl">${hn} +1</span>`);
+  if (r.goalA) p.push(`<span class="badge b-gl">${an} +1</span>`);
+  return p.length ? `<div class="badges-row">${p.join('')}</div>` : '';
+}
+
+// ─── TABS ────────────────────────────────────────────────────
+function sw(scope, name) {
+  const pre = scope==='a' ? 'a-p-' : 'p-p-';
+  document.querySelectorAll(`[id^="${pre}"]`).forEach(p=>p.classList.remove('on'));
+  const panel = document.getElementById(pre+name);
+  if (panel) panel.classList.add('on');
+  const app = document.getElementById(scope==='a'?'admin-app':'player-app');
+  const names = scope==='a' ? ['jugadores','resultados','fase2','tabla'] : ['mis','fase2','tabla','todos'];
+  app.querySelectorAll('.tab').forEach((t,i)=>{ if(names[i]) t.classList.toggle('on',names[i]===name); });
+  if (scope==='a') {
+    if (name==='tabla') syncAll().then(()=>renderLB('a-lb-body',null));
+    if (name==='resultados') renderResGroups();
+    if (name==='fase2') syncAll().then(renderAdminPhase2);
+    if (name==='jugadores') syncAll().then(renderPlayers);
+  } else {
+    if (name==='tabla') syncAll().then(()=>renderLB('p-lb-body',currentPid));
+    if (name==='todos') syncAll().then(renderTodos);
+    if (name==='fase2') syncAll().then(()=>renderPlayerPhase2(currentPid));
+    if (name==='mis') syncAll().then(()=>renderPVGroups(currentPid));
+  }
+}
+
+// ─── ADMIN AUTH ──────────────────────────────────────────────
+function toggleAdmin() {
+  if (isAdmin) { exitAdmin(); return; }
+  document.getElementById('pin-screen').style.display='flex';
+  setTimeout(()=>document.getElementById('pin-input').focus(),100);
+}
+function checkPin() {
+  const pin = document.getElementById('pin-input').value;
+  if (pin === String(ADMIN_PIN)) {
+    document.getElementById('pin-screen').style.display='none';
+    document.getElementById('pin-input').value='';
+    document.getElementById('pin-error').style.display='none';
+    enterAdmin();
+  } else {
+    document.getElementById('pin-error').style.display='block';
+  }
+}
+function closePinScreen() {
+  document.getElementById('pin-screen').style.display='none';
+  document.getElementById('pin-input').value='';
+}
+function enterAdmin() {
+  isAdmin = true;
+  currentPid = null;
+  document.getElementById('admin-app').style.display='block';
+  document.getElementById('player-app').style.display='none';
+  document.getElementById('hdr-sub').textContent='Panel de administración';
+  document.getElementById('admin-toggle').textContent='Salir';
+  renderPlayers();
+}
+function exitAdmin() {
+  isAdmin = false;
+  document.getElementById('admin-app').style.display='none';
+  if (currentPid) {
+    document.getElementById('player-app').style.display='block';
+  } else {
+    document.getElementById('hdr-sub').textContent='Seleccioná tu jugador';
+    renderPlayerSelect();
+  }
+  document.getElementById('admin-toggle').textContent='Admin';
+}
+
+// ─── JUGADORES ───────────────────────────────────────────────
+async function renderPlayers() {
+  const el = document.getElementById('players-list');
+  if (!S.players.length) { el.innerHTML='<div class="empty">Agregá jugadores para empezar</div>'; return; }
+  const cards = await Promise.all(S.players.map(async p => {
+    const preds = await fbGet('preds/'+p.id) || {};
+    const done = ALL_G.filter(m=>{const pr=preds[m.id];return pr&&pr.h!==''&&pr.a!==''}).length;
+    const pct = Math.round(done/ALL_G.length*100);
+    const link = makeLink(p.id);
+    return `<div class="player-card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <div class="av" style="background:${p.color}">${p.name[0].toUpperCase()}</div>
+        <div style="flex:1">
+          <div style="font-weight:600;font-size:14px">${p.name}</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:3px">
+            <span style="font-size:11px;color:var(--text-muted)">${done}/${ALL_G.length}</span>
+            <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+            <span style="font-size:11px;color:var(--text-muted)">${pct}%</span>
+          </div>
+        </div>
+        <button class="btn sm danger" onclick="removePlayer('${p.id}')">✕</button>
+      </div>
+      <div class="link-box">
+        <span class="link-txt">${link}</span>
+        <button class="btn sm" onclick="copyLink('${link}',this)">Copiar</button>
+        <button class="btn sm g" onclick="openPlayerView('${p.id}')">Ver →</button>
+      </div>
+    </div>`;
+  }));
+  el.innerHTML = cards.join('');
+}
+
+function makeLink(pid) {
+  return window.location.href.split('#')[0] + '#player=' + pid;
+}
+
+async function copyLink(link, btn) {
+  try { await navigator.clipboard.writeText(link); btn.textContent='✓ Copiado'; setTimeout(()=>btn.textContent='Copiar',2000); }
+  catch(e) { prompt('Copiá este link:', link); }
+}
+
+async function addPlayer() {
+  const inp = document.getElementById('new-name');
+  const name = inp.value.trim(); if (!name) return;
+  const btn = document.getElementById('add-btn');
+  btn.disabled=true; btn.textContent='...';
+  const id = 'p' + Date.now();
+  S.players.push({id, name, color: COLORS[S.players.length % COLORS.length]});
+  await fbSet('players', S.players);
+  await fbSet('preds/'+id, {});
+  await fbSet('p2preds/'+id, {});
+  inp.value='';
+  await renderPlayers();
+  btn.disabled=false; btn.textContent='+ Agregar';
+}
+
+async function removePlayer(pid) {
+  if (!confirm('¿Eliminar este jugador?')) return;
+  S.players = S.players.filter(p=>p.id!==pid);
+  await fbSet('players', S.players);
+  renderPlayers();
+}
+
+// ─── RESULTADOS 1RA FASE ─────────────────────────────────────
+function renderResGroups() {
+  const el = document.getElementById('res-groups');
+  if (el.dataset.built) {
+    // Reload values from S.results
+    ALL_G.forEach(m=>{
+      const r=S.results[m.id]||{h:'',a:''};
+      const h=document.getElementById('r_'+m.id+'_h');
+      const a=document.getElementById('r_'+m.id+'_a');
+      if(h)h.value=r.h; if(a)a.value=r.a;
+    });
+    return;
+  }
+  el.dataset.built='1';
+  let html='';
+  ['A','B','C','D'].forEach(g=>{
+    html+=`<p class="sec">Grupo ${g}</p><div class="grp-grid">`;
+    GROUPS[g].forEach(m=>{
+      const r=S.results[m.id]||{h:'',a:''};
+      html+=`<div class="card"><div class="match-r">
+        <div class="tm"><span class="fl">${m.hf}</span><span>${m.hn}</span></div>
+        <div style="display:flex;gap:4px;align-items:center">
+          <input class="si" type="number" min="0" max="20" value="${r.h}" id="r_${m.id}_h" placeholder="-">
+          <span style="color:var(--text-muted);font-size:12px">:</span>
+          <input class="si" type="number" min="0" max="20" value="${r.a}" id="r_${m.id}_a" placeholder="-">
+        </div>
+        <div class="tm rt"><span>${m.an}</span><span class="fl">${m.af}</span></div>
+      </div></div>`;
+    });
+    html+='</div>';
+  });
+  el.innerHTML=html;
+}
+
+async function saveResults() {
+  ALL_G.forEach(m=>{
+    const h=document.getElementById('r_'+m.id+'_h');
+    const a=document.getElementById('r_'+m.id+'_a');
+    if(h&&a&&h.value!==''&&a.value!=='') S.results[m.id]={h:+h.value,a:+a.value};
+  });
+  const ok = await fbSet('results', S.results);
+  const btn=event.target; btn.textContent=ok?'✓ Guardado':'Error';
+  setTimeout(()=>btn.textContent='Guardar resultados',2000);
+}
+
+// ─── 2DA FASE ADMIN ──────────────────────────────────────────
+function teamSelect(id, val) {
+  const opts = TEAMS.map(t=>`<option value="${t.n}" ${val===t.n?'selected':''}>${t.f} ${t.n}</option>`).join('');
+  return `<select id="${id}" style="flex:1;font-size:12px"><option value="">— Equipo —</option>${opts}</select>`;
+}
+
+function renderAdminPhase2() {
+  const el = document.getElementById('admin-phase2');
+  let html='';
+  P2_ROUNDS.forEach(round=>{
+    const unlocked=S.p2unlocked[round.id]||false;
+    html+=`<div class="round-card">
+      <div class="round-hdr">
+        <span class="round-title">${round.name}</span>
+        <span class="phase-badge ${unlocked?'pb-open':'pb-locked'}">${unlocked?'Habilitada':'Bloqueada'}</span>
+        <label class="toggle" style="margin-left:8px">
+          <input type="checkbox" id="unlock_${round.id}" ${unlocked?'checked':''}>
+          <span class="toggle-sl"></span>
+        </label>
+      </div>
+      <div class="round-body">`;
+    round.matches.forEach(mid=>{
+      const m=S.p2matches[mid]||{h:'',a:''};
+      const res=S.p2results[mid]||{h:'',a:''};
+      html+=`<div style="display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:0.5px solid var(--border)">
+        <span style="font-size:11px;color:var(--text-muted);min-width:32px;font-weight:600">${mid}</span>
+        ${teamSelect('p2h_'+mid,m.h)}
+        <span style="color:var(--text-muted);font-size:12px;flex-shrink:0">vs</span>
+        ${teamSelect('p2a_'+mid,m.a)}
+        <span style="font-size:11px;color:var(--text-muted);flex-shrink:0">Res:</span>
+        <input class="si" type="number" min="0" max="20" value="${res.h}" id="p2r_${mid}_h" placeholder="-" style="flex-shrink:0">
+        <span style="color:var(--text-muted);font-size:11px;flex-shrink:0">:</span>
+        <input class="si" type="number" min="0" max="20" value="${res.a}" id="p2r_${mid}_a" placeholder="-" style="flex-shrink:0">
+      </div>`;
+    });
+    html+=`</div></div>`;
+  });
+  el.innerHTML=html;
+}
+
+async function savePhase2Setup() {
+  P2_ROUNDS.forEach(round=>{
+    round.matches.forEach(mid=>{
+      const hEl=document.getElementById('p2h_'+mid);
+      const aEl=document.getElementById('p2a_'+mid);
+      const h=hEl?hEl.value:'', a=aEl?aEl.value:'';
+      if(h&&a) S.p2matches[mid]={h,hf:FLAG[h]||'',a,af:FLAG[a]||''};
+      const rh=document.getElementById('p2r_'+mid+'_h');
+      const ra=document.getElementById('p2r_'+mid+'_a');
+      if(rh&&ra&&rh.value!==''&&ra.value!=='') S.p2results[mid]={h:+rh.value,a:+ra.value};
+    });
+    const c=document.getElementById('unlock_'+round.id);
+    S.p2unlocked[round.id]=c?c.checked:false;
+  });
+  await fbSet('p2matches',S.p2matches);
+  await fbSet('p2results',S.p2results);
+  await fbSet('p2unlocked',S.p2unlocked);
+  const btn=event.target; btn.textContent='✓ Guardado';
+  setTimeout(()=>btn.textContent='Guardar segunda fase',2000);
+  renderAdminPhase2();
+  updatePhase2Tab();
+}
+
+function updatePhase2Tab() {
+  const any = P2_ROUNDS.some(r=>S.p2unlocked[r.id]);
+  const t = document.getElementById('tab-fase2');
+  if(t) t.style.display=any?'':'none';
+}
+
+// ─── LEADERBOARD ─────────────────────────────────────────────
+async function renderLB(targetId, mePid) {
+  const el=document.getElementById(targetId);
+  if(!S.players.length){el.innerHTML='<div class="empty">Sin jugadores aún</div>';return;}
+  el.innerHTML='<div style="text-align:center;padding:1.5rem"><div class="spin"></div></div>';
+  const rows = await Promise.all(S.players.map(async p=>{
+    const preds=await fbGet('preds/'+p.id)||{};
+    const p2preds=await fbGet('p2preds/'+p.id)||{};
+    let pts=0,ex=0,corr=0;
+    ALL_G.forEach(m=>{const r=calcPts(preds[m.id],S.results[m.id]);pts+=r.pts;if(r.exact)ex++;if(r.correct)corr++;});
+    ALL_P2.forEach(mid=>{const r=calcPts(p2preds[mid],S.p2results[mid]);pts+=r.pts;if(r.exact)ex++;if(r.correct)corr++;});
+    return {...p,pts,ex,corr};
+  }));
+  rows.sort((a,b)=>b.pts-a.pts);
+  const medals=['🥇','🥈','🥉'];
+  el.innerHTML=rows.map((p,i)=>`
+    <div class="lb-row${mePid&&p.id===mePid?' me':''} ${mePid?'clickable':''}" onclick="${mePid?`viewPlayerPreds('${p.id}')`:``}">
+      <div style="font-size:14px">${medals[i]||i+1}</div>
+      <div style="display:flex;align-items:center;gap:7px">
+        <div class="av" style="width:24px;height:24px;font-size:11px;background:${p.color}">${p.name[0].toUpperCase()}</div>
+        <span style="font-weight:600">${p.name}${mePid&&p.id===mePid?' <span style="font-size:11px;color:var(--green)">(vos)</span>':''}</span>
+      </div>
+      <div class="pts-g">${p.pts}</div>
+      <div class="tc">${p.ex}</div>
+      <div class="tc">${p.corr}</div>
+    </div>`).join('');
+  if(mePid) el.insertAdjacentHTML('afterend','<p style="font-size:11px;color:var(--text-muted);margin-top:4px;text-align:center">Tocá un jugador para ver sus pronósticos</p>');
+}
+
+// ─── VISTA JUGADOR ───────────────────────────────────────────
+async function renderPVGroups(pid) {
+  const preds = await fbGet('preds/'+pid)||{};
+  const done=ALL_G.filter(m=>{const pr=preds[m.id];return pr&&pr.h!==''&&pr.a!==''}).length;
+  const pp=document.getElementById('pv-progress');
+  if(pp) pp.textContent=`${done}/${ALL_G.length} partidos completados`;
+  const el=document.getElementById('pv-groups');
+  let html='';
+  ['A','B','C','D'].forEach(g=>{
+    html+=`<p class="sec">Grupo ${g}</p><div class="grp-grid">`;
+    GROUPS[g].forEach(m=>{
+      const pr=preds[m.id]||{h:'',a:''};
+      const res=S.results[m.id];
+      const r=(res&&pr.h!=='')?calcPts(pr,res):null;
+      const bh=r?badgesHtml(r,m.hn,m.an):'';
+      html+=`<div class="card"><div class="match-r">
+        <div class="tm"><span class="fl">${m.hf}</span><span>${m.hn}</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div style="display:flex;gap:4px;align-items:center">
+            <input class="si" type="number" min="0" max="20" value="${pr.h}" id="pv_${m.id}_h" placeholder="-" onchange="autosave1('${pid}','${m.id}','${m.hn}','${m.an}')">
+            <span style="color:var(--text-muted);font-size:11px">:</span>
+            <input class="si" type="number" min="0" max="20" value="${pr.a}" id="pv_${m.id}_a" placeholder="-" onchange="autosave1('${pid}','${m.id}','${m.hn}','${m.an}')">
+          </div>${bh}
+        </div>
+        <div class="tm rt"><span>${m.an}</span><span class="fl">${m.af}</span></div>
+      </div></div>`;
+    });
+    html+='</div>';
+  });
+  el.innerHTML=html;
+}
+
+async function autosave1(pid, mid, hn, an) {
+  const h=document.getElementById('pv_'+mid+'_h');
+  const a=document.getElementById('pv_'+mid+'_a');
+  const preds=await fbGet('preds/'+pid)||{};
+  preds[mid]={h:h.value,a:a.value};
+  await fbSet('preds/'+pid, preds);
+  const done=ALL_G.filter(m=>{const pr=preds[m.id];return pr&&pr.h!==''&&pr.a!==''}).length;
+  const pp=document.getElementById('pv-progress');
+  if(pp) pp.textContent=`${done}/${ALL_G.length} partidos completados`;
+  const res=S.results[mid];
+  if(res){
+    const r=calcPts(preds[mid],res);
+    const wrap=h.closest('div[style*="flex-direction"]');
+    if(wrap){const ex=wrap.querySelector('.badges-row');if(ex)ex.remove();const bh=badgesHtml(r,hn,an);if(bh){const tmp=document.createElement('div');tmp.innerHTML=bh;wrap.appendChild(tmp.firstChild);}}
+  }
+}
+
+async function savePreds() {
+  const btn=document.getElementById('pv-save-btn');
+  btn.disabled=true;btn.textContent='...';
+  const preds={};
+  ALL_G.forEach(m=>{
+    const h=document.getElementById('pv_'+m.id+'_h');
+    const a=document.getElementById('pv_'+m.id+'_a');
+    if(h&&a) preds[m.id]={h:h.value,a:a.value};
+  });
+  const ok=await fbSet('preds/'+currentPid,preds);
+  btn.disabled=false;btn.textContent=ok?'✓ Guardado':'Error';
+  setTimeout(()=>btn.textContent='Guardar pronósticos',2500);
+}
+
+async function renderPlayerPhase2(pid) {
+  const p2preds=await fbGet('p2preds/'+pid)||{};
+  const el=document.getElementById('pv-phase2');
+  const unlocked=P2_ROUNDS.filter(r=>S.p2unlocked[r.id]);
+  if(!unlocked.length){el.innerHTML='<div class="empty">Todavía no hay rondas habilitadas.<br>Esperá a que termine la fase de grupos.</div>';return;}
+  let html='';
+  unlocked.forEach(round=>{
+    if(!round.matches.some(mid=>S.p2matches[mid]&&S.p2matches[mid].h))return;
+    html+=`<p class="sec">${round.name}</p><div class="grp-grid">`;
+    round.matches.forEach(mid=>{
+      const m=S.p2matches[mid];if(!m||!m.h)return;
+      const pr=p2preds[mid]||{h:'',a:''};
+      const res=S.p2results[mid];
+      const r=(res&&pr.h!=='')?calcPts(pr,res):null;
+      const bh=r?badgesHtml(r,m.h,m.a):'';
+      const resHtml=res?`<div style="font-size:12px;font-weight:600;color:var(--text-muted);background:#f0f0f0;padding:2px 7px;border-radius:4px">${res.h}:${res.a}</div>`:'';
+      html+=`<div class="card"><div class="match-r">
+        <div class="tm"><span class="fl">${m.hf||''}</span><span>${m.h}</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div style="display:flex;gap:4px;align-items:center">
+            <input class="si" type="number" min="0" max="20" value="${pr.h}" id="pv_${mid}_h" placeholder="-" onchange="autosave2('${pid}','${mid}','${m.h}','${m.a}')">
+            <span style="color:var(--text-muted);font-size:11px">:</span>
+            <input class="si" type="number" min="0" max="20" value="${pr.a}" id="pv_${mid}_a" placeholder="-" onchange="autosave2('${pid}','${mid}','${m.h}','${m.a}')">
+          </div>
+          ${resHtml}${bh}
+        </div>
+        <div class="tm rt"><span>${m.a}</span><span class="fl">${m.af||''}</span></div>
+      </div></div>`;
+    });
+    html+='</div>';
+  });
+  el.innerHTML=html||'<div class="empty">No hay partidos configurados aún.</div>';
+}
+
+async function autosave2(pid, mid, hn, an) {
+  const h=document.getElementById('pv_'+mid+'_h');
+  const a=document.getElementById('pv_'+mid+'_a');
+  const preds=await fbGet('p2preds/'+pid)||{};
+  preds[mid]={h:h.value,a:a.value};
+  await fbSet('p2preds/'+pid,preds);
+  const res=S.p2results[mid];
+  if(res){
+    const r=calcPts(preds[mid],res);
+    const wrap=h.closest('div[style*="flex-direction"]');
+    if(wrap){const ex=wrap.querySelector('.badges-row');if(ex)ex.remove();const bh=badgesHtml(r,hn,an);if(bh){const tmp=document.createElement('div');tmp.innerHTML=bh;wrap.appendChild(tmp.firstChild);}}
+  }
+}
+
+async function savePhase2Preds() {
+  const btn=document.getElementById('pv-save-btn2');
+  btn.disabled=true;btn.textContent='...';
+  const preds={};
+  ALL_P2.forEach(mid=>{
+    const h=document.getElementById('pv_'+mid+'_h');
+    const a=document.getElementById('pv_'+mid+'_a');
+    if(h&&a) preds[mid]={h:h.value,a:a.value};
+  });
+  const ok=await fbSet('p2preds/'+currentPid,preds);
+  btn.disabled=false;btn.textContent=ok?'✓ Guardado':'Error';
+  setTimeout(()=>btn.textContent='Guardar',2500);
+}
+
+// ─── VER TODOS ───────────────────────────────────────────────
+async function renderTodos() {
+  const el=document.getElementById('todos-list');
+  document.getElementById('todos-detail').style.display='none';
+  el.style.display='block';
+  if(!S.players.length){el.innerHTML='<div class="empty">Sin jugadores</div>';return;}
+  el.innerHTML='<div style="text-align:center;padding:1.5rem"><div class="spin"></div></div>';
+  const rows=await Promise.all(S.players.map(async p=>{
+    const preds=await fbGet('preds/'+p.id)||{};
+    const p2preds=await fbGet('p2preds/'+p.id)||{};
+    let pts=0;
+    ALL_G.forEach(m=>{pts+=calcPts(preds[m.id],S.results[m.id]).pts;});
+    ALL_P2.forEach(mid=>{pts+=calcPts(p2preds[mid],S.p2results[mid]).pts;});
+    const done=ALL_G.filter(m=>{const pr=preds[m.id];return pr&&pr.h!==''&&pr.a!==''}).length;
+    return {...p,pts,done};
+  }));
+  rows.sort((a,b)=>b.pts-a.pts);
+  el.innerHTML='<p class="sec">Todos los jugadores</p>'+rows.map(p=>`
+    <div class="card" style="cursor:pointer" onclick="viewPlayerPreds('${p.id}')">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="av" style="background:${p.color}">${p.name[0].toUpperCase()}</div>
+        <div style="flex:1">
+          <div style="font-weight:600;font-size:14px">${p.name}${p.id===currentPid?' <span style="font-size:11px;color:var(--green)">(vos)</span>':''}</div>
+          <div style="font-size:12px;color:var(--text-muted)">${p.done}/${ALL_G.length} pronósticos · <span style="color:var(--green);font-weight:700">${p.pts} pts</span></div>
+        </div>
+        <span style="color:var(--text-muted);font-size:18px">›</span>
+      </div>
+    </div>`).join('');
+}
+
+async function viewPlayerPreds(pid) {
+  const p=S.players.find(x=>x.id===pid);if(!p)return;
+  const preds=await fbGet('preds/'+pid)||{};
+  const p2preds=await fbGet('p2preds/'+pid)||{};
+  document.getElementById('todos-list').style.display='none';
+  const det=document.getElementById('todos-detail');det.style.display='block';
+  let html=`<div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:14px">
+    <div class="av" style="background:${p.color}">${p.name[0].toUpperCase()}</div>
+    <div style="font-weight:600">${p.name}${pid===currentPid?' (vos)':''}</div>
+  </div>
+  <p class="sec" style="margin-top:0">Fase de grupos</p>`;
+  ['A','B','C','D'].forEach(g=>{
+    html+=`<p style="font-size:12px;color:var(--text-muted);margin-bottom:6px;font-weight:600">Grupo ${g}</p><div class="grp-grid">`;
+    GROUPS[g].forEach(m=>{
+      const pr=preds[m.id]||{h:'',a:''};
+      const res=S.results[m.id];
+      const r=(res&&pr.h!=='')?calcPts(pr,res):null;
+      const bh=r?badgesHtml(r,m.hn,m.an):'';
+      const resHtml=res?`<div style="text-align:center"><div style="font-size:10px;color:var(--text-muted);margin-bottom:1px">resultado</div><div style="font-size:12px;font-weight:700;background:#f0f0f0;padding:2px 7px;border-radius:4px">${res.h}:${res.a}</div></div>`:'';
+      html+=`<div class="card"><div class="match-r">
+        <div class="tm"><span class="fl">${m.hf}</span><span>${m.hn}</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div style="display:flex;gap:8px;align-items:center">
+            <div style="text-align:center">
+              <div style="font-size:10px;color:var(--text-muted);margin-bottom:1px">pronóstico</div>
+              <div style="font-size:14px;font-weight:700">${pr.h!==''?pr.h+'–'+pr.a:'–'}</div>
+            </div>${resHtml}
+          </div>${bh}
+        </div>
+        <div class="tm rt"><span>${m.an}</span><span class="fl">${m.af}</span></div>
+      </div></div>`;
+    });
+    html+='</div>';
+  });
+  const unlocked=P2_ROUNDS.filter(r=>S.p2unlocked[r.id]);
+  if(unlocked.length){
+    html+=`<p class="sec">Segunda fase</p>`;
+    unlocked.forEach(round=>{
+      if(!round.matches.some(mid=>S.p2matches[mid]&&S.p2matches[mid].h))return;
+      html+=`<p style="font-size:12px;color:var(--text-muted);margin-bottom:6px;font-weight:600">${round.name}</p><div class="grp-grid">`;
+      round.matches.forEach(mid=>{
+        const m=S.p2matches[mid];if(!m||!m.h)return;
+        const pr=p2preds[mid]||{h:'',a:''};
+        const res=S.p2results[mid];
+        const r=(res&&pr.h!=='')?calcPts(pr,res):null;
+        const bh=r?badgesHtml(r,m.h,m.a):'';
+        const resHtml=res?`<div style="font-size:12px;font-weight:700;background:#f0f0f0;padding:2px 7px;border-radius:4px">${res.h}:${res.a}</div>`:'';
+        html+=`<div class="card"><div class="match-r">
+          <div class="tm"><span class="fl">${m.hf||''}</span><span>${m.h}</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+            <div style="display:flex;gap:6px;align-items:center">
+              <div style="font-size:14px;font-weight:700">${pr.h!==''?pr.h+'–'+pr.a:'–'}</div>${resHtml}
+            </div>${bh}
+          </div>
+          <div class="tm rt"><span>${m.a}</span><span class="fl">${m.af||''}</span></div>
+        </div></div>`;
+      });
+      html+='</div>';
+    });
+  }
+  document.getElementById('todos-detail-content').innerHTML=html;
+}
+
+function backToTodos() {
+  document.getElementById('todos-detail').style.display='none';
+  document.getElementById('todos-list').style.display='block';
+}
+
+// ─── PLAYER SELECT (sin pid en URL) ──────────────────────────
+function renderPlayerSelect() {
+  const el=document.getElementById('player-app');
+  el.style.display='block';
+  el.innerHTML=`<p class="sec">Seleccioná tu jugador</p>
+    ${S.players.length===0?'<div class="empty">Esperá a que el administrador agregue los jugadores.</div>':
+    S.players.map(p=>`
+    <div class="card" style="cursor:pointer" onclick="openPlayerView('${p.id}')">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="av" style="background:${p.color}">${p.name[0].toUpperCase()}</div>
+        <span style="font-weight:600;font-size:15px">${p.name}</span>
+        <span style="margin-left:auto;color:var(--text-muted);font-size:18px">›</span>
+      </div>
+    </div>`).join('')}`;
+}
+
+async function openPlayerView(pid) {
+  currentPid=pid;
+  const p=S.players.find(x=>x.id===pid);if(!p)return;
+  if(isAdmin){document.getElementById('admin-app').style.display='none';isAdmin=false;document.getElementById('admin-toggle').textContent='Admin';}
+  document.getElementById('player-app').innerHTML=''; // reset
+  // Restore player-app HTML
+  document.getElementById('player-app').outerHTML; // can't do this easily, let's reload
+  location.hash='#player='+pid;
+}
+
+async function pvSync() {
+  await syncAll();
+  const activeTab=document.querySelector('#player-app .tab.on');
+  if(!activeTab)return;
+  const names=['mis','fase2','tabla','todos'];
+  const allTabs=[...document.querySelectorAll('#player-app .tab')].filter(t=>t.style.display!=='none');
+  const idx=allTabs.indexOf(activeTab);
+  const visNames=['mis',...(P2_ROUNDS.some(r=>S.p2unlocked[r.id])?['fase2']:[]),'tabla','todos'];
+  const name=visNames[idx]||'mis';
+  if(name==='mis') await renderPVGroups(currentPid);
+  if(name==='fase2') await renderPlayerPhase2(currentPid);
+  if(name==='tabla') await renderLB('p-lb-body',currentPid);
+  if(name==='todos') await renderTodos();
+}
+
+// ─── INIT ────────────────────────────────────────────────────
+async function init() {
+  // Check Firebase URL
+  if (!FIREBASE_URL || FIREBASE_URL.length < 10) {
+    document.getElementById('config-screen').style.display='block';
+    return;
+  }
+  document.getElementById('main-app').style.display='block';
+  await syncAll();
+  const hash=window.location.hash;
+  if (hash.startsWith('#player=')) {
+    const pid=hash.replace('#player=','');
+    const p=S.players.find(x=>x.id===pid);
+    if(p) {
+      currentPid=pid;
+      document.getElementById('hdr-sub').textContent='Jugando como '+p.name;
+      document.getElementById('player-app').style.display='block';
+      document.getElementById('pv-av').textContent=p.name[0].toUpperCase();
+      document.getElementById('pv-av').style.background=p.color;
+      document.getElementById('pv-name').textContent=p.name;
+      updatePhase2Tab();
+      await renderPVGroups(pid);
+    } else {
+      document.getElementById('hdr-sub').textContent='Seleccioná tu jugador';
+      renderPlayerSelect();
+    }
+  } else {
+    document.getElementById('hdr-sub').textContent='Seleccioná tu jugador';
+    document.getElementById('player-app').style.display='block';
+    renderPlayerSelect();
+  }
+  syncInterval=setInterval(syncAll,30000);
+}
+
+window.addEventListener('hashchange', async()=>{
+  const hash=window.location.hash;
+  if(hash.startsWith('#player=')){
+    const pid=hash.replace('#player=','');
+    await syncAll();
+    const p=S.players.find(x=>x.id===pid);
+    if(!p)return;
+    currentPid=pid;
+    document.getElementById('admin-app').style.display='none';
+    document.getElementById('hdr-sub').textContent='Jugando como '+p.name;
+    // Reset player app
+    location.reload();
+  }
+});
+
+init();
+</script>
+</body>
+</html>
